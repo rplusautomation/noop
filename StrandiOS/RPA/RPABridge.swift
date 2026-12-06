@@ -69,6 +69,7 @@ final class RPABridge {
     /// 3. a task that wakes more than a few seconds late (the app was suspended) does not buzz:
     ///    a buzz on reopening the app is a wrong signal, the notification already said it.
     func rest(seconds: Int) {
+        log("RPA rest: received \(seconds) s, strap \(model == nil ? "not linked" : "linked")")
         cancelRest()
         let end = Date().addingTimeInterval(TimeInterval(seconds))
         scheduleRestNotification(at: end)
@@ -84,7 +85,13 @@ final class RPABridge {
             if UIApplication.shared.applicationState == .active {
                 UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.restNoteId])
             }
-            if -end.timeIntervalSinceNow < 5 { self.model?.buzz(loops: 3) }
+            let late = -end.timeIntervalSinceNow
+            if late < 5 {
+                self.model?.buzz(loops: 3)
+                self.log("RPA rest: end, buzz sent (\(String(format: "%.1f", late)) s late)")
+            } else {
+                self.log("RPA rest: end, buzz skipped (\(Int(late)) s late, app was suspended)")
+            }
             self.releaseStream()
         }
     }
@@ -94,6 +101,11 @@ final class RPABridge {
         restTask = nil
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.restNoteId])
         releaseStream()
+    }
+
+    /// One line in the strap log (Test Centre → strap log), so a missed rest buzz can be traced.
+    private func log(_ line: String) {
+        model?.live.append(log: AppModel.stamped(line))
     }
 
     private func releaseStream() {
